@@ -992,7 +992,7 @@ function itemRow(y, kind, e, memberId) {
 
 function familyView(y, s) {
   const h = health(y, s), B = y.baseCurrency;
-  const head = `<div class="page-head"><div><h1>Family &amp; wealth</h1><p class="muted">Each person’s accounts and debts for ${yearLabelOf(y.year)}. Nisab is checked for each person on their own.</p></div>
+  const head = `<div class="page-head"><div><h1>Family &amp; wealth</h1><p class="muted">Each person’s accounts and debts for ${yearLabelOf(y.year)}, shown in ${esc(B)} — the year’s reporting currency, set in Settings. Nisab is checked for each person on their own.</p></div>
     <div class="page-actions">${h.total ? `<button class="btn primary" data-action="bulk">Enter ${yearLabelOf(y.year)} balances <span class="btn-sub">${h.done} of ${h.total} entered</span></button>` : ''}
       <button class="btn" data-action="addMember">${ICONS.plus}Add family member</button></div></div>`;
   if (!y.members.length) return `${head}<div class="empty"><p>No family members yet. Add each person whose wealth you track.</p><button class="btn primary" data-action="addMember">Add family member</button></div>`;
@@ -1089,6 +1089,7 @@ function settingsView(y) {
   <form id="globalSettingsForm" class="panel form-panel" novalidate>
     <h2>Currencies and years</h2>
     ${formError}
+    ${hint(`To change what ${yearLabelOf(ui.year)} reports in, use “Currency to report in” at the top of this page. The default below only prefills new years.`)}
     <div class="grid3">${select('defaultBaseCurrency', 'Default currency for new years', s.currencies, s.defaultBaseCurrency)}
       ${select('defaultCalendar', 'New years follow', [['gregorian', 'Gregorian years (Jan–Dec)'], ['hijri', 'Hijri years (from 1 Muharram)']], s.defaultCalendar ?? 'gregorian')}
       ${input('addCurrency', 'Add a currency (3-letter code)', '', 'maxlength="3" placeholder="USD, AED, SAR…" autocomplete="off"')}</div>
