@@ -627,10 +627,7 @@ function openNewYear() {
         <div class="row2">${select('calendar', 'Year follows', [['gregorian', 'Gregorian year (Jan–Dec)'], ['hijri', 'Hijri year (from 1 Muharram)']], calendar)}
           ${input('year', calendar === 'hijri' ? 'Hijri year' : 'Year', next, `type="number" min="${lo}" max="${hi}" required`)}</div>
         <div class="row2">${input('startDate', 'Year starts', startDefault, 'type="date" required')}
-          ${select('baseCurrency', 'Currency to report in', currencyOpts(prevBase), prevBase)}</div>
-        ${hint(ys.length
-          ? `Currency prefilled from ${yearLabelOf(ys.at(-1))}, your latest year. Changing it here only affects ${nextLabel}; last year’s balance converts on carry-over.`
-          : `Currency prefilled from Settings · “Default currency for new years” (currently ${esc(settings().defaultBaseCurrency)}).`)}
+          ${select('baseCurrency', `Currency to report in <button type="button" class="icon-btn" data-action="currencyInfo" aria-label="Where currencies are configured">${ICONS.info}</button>`, currencyOpts(prevBase), prevBase)}</div>
         ${ys.length ? `<label class="check"><input type="checkbox" name="copy" checked> Copy family members and their accounts from ${yearLabelOf(ys.at(-1))}, with balances left blank</label>` : ''}
         ${hint(calendar === 'hijri'
           ? '1 Muharram is prefilled — shift it a day or two if your local moon sighting differs. The Nisab choice carries over from last year; cash, debts and payments start empty.'
@@ -766,6 +763,7 @@ const ICONS = {
   trash: ic('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
   plus: ic('<path d="M12 5v14M5 12h14"/>'),
   alert: ic('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/>'),
+  info: ic('<circle cx="12" cy="12" r="9"/><path d="M12 8v.01M12 11v5"/>'),
   print: ic('<path d="M7 9V3h10v6M7 17H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><path d="M7 14h10v7H7z"/>'),
 };
 const NAV = [['year', 'This year'], ['family', 'Family & wealth'], ['past', 'Past years']];
@@ -1261,6 +1259,14 @@ const ACTIONS = {
   exportCsv,
   print: () => window.print(),
   backup: () => { download(`zakat-backup-${today()}.json`, JSON.stringify({ exportedAt: new Date().toISOString(), docs }, null, 2), 'application/json'); toast('Backup downloaded.'); },
+  currencyInfo: () => showModal({
+    title: 'Where currencies come from',
+    body: `<p>The currencies in this list are the ones you have added in <b>Settings → Currencies and years</b> — add any 3-letter code there (USD, AED, SAR…) and choose the default for new years.</p>
+      <p>${years().length
+        ? `This field is prefilled with <b>${esc(docs['year:' + years().at(-1)].data.baseCurrency)}</b>, your latest year’s currency. Choosing a different one only affects the new year; the previous year’s balance converts on carry-over.`
+        : `This field is prefilled with your Settings default, <b>${esc(settings().defaultBaseCurrency)}</b>.`}</p>
+      <div class="pane-actions"><button class="btn primary" data-action="closeModal">Close</button></div>`,
+  }),
   removeCurrency: async d => {
     if (d.code === settings().defaultBaseCurrency) throw new Error('That’s the default currency for new years. Change the default first.');
     await updateSettings(s => { s.currencies = s.currencies.filter(c => c !== d.code); });
