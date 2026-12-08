@@ -32,9 +32,12 @@ const yearStart = y => y.startDate ?? `${y.year}-01-01`;
 const yearDocsByStart = () => Object.keys(docs).filter(k => k.startsWith('year:'))
   .map(k => docs[k].data).sort((a, b) => yearStart(a).localeCompare(yearStart(b)) || a.year - b.year);
 const years = () => yearDocsByStart().map(y => y.year);
-const prevYearOf = v => { const ys = years(), i = ys.indexOf(v); return i > 0 ? ys[i - 1] : undefined; };
-const nextYearOf = v => { const ys = years(), i = ys.indexOf(v); return i >= 0 && i < ys.length - 1 ? ys[i + 1] : undefined; };
-const yearLabelOf = v => { const y = docs[`year:${v}`]?.data; return y?.calendar === 'hijri' ? `${v} AH` : String(v); };
+// ponytail: years() re-sorts per call (~10x/render); cache if year count ever matters.
+const yearAt = (v, off) => { const ys = years(); return ys[ys.indexOf(v) + off]; };
+const prevYearOf = v => yearAt(v, -1);
+const nextYearOf = v => yearAt(v, 1);
+const label = (calendar, year) => calendar === 'hijri' ? `${year} AH` : String(year);
+const yearLabelOf = v => label(docs[`year:${v}`]?.data?.calendar, v);
 const inYear = (y, iso) => !iso || (iso >= yearStart(y) && iso <= (y.endDate ?? `${y.year}-12-31`));
 const settings = () => docs.settings.data;
 const Y = () => docs[`year:${ui.year}`]?.data;
@@ -599,27 +602,30 @@ function recordPayment() {
 }
 
 // ---------- new year ----------
+const YEAR_RANGE = { gregorian: [1900, 2200], hijri: [1300, 1650] };
+// Next year number for a calendar: last same-calendar year + 1, else today's year in it.
+const nextYearIn = cal => {
+  const last = [...yearDocsByStart()].reverse().find(d => d.calendar === cal);
+  return last ? last.year + 1 : (cal === 'hijri' ? hijriYearOf(today()) : new Date().getFullYear());
+};
 function nextYearSpec() {
-  const ds = yearDocsByStart();
-  const last = ds.at(-1);
-  const calendar = last?.calendar ?? settings().defaultCalendar ?? 'gregorian';
-  const lastSame = [...ds].reverse().find(d => d.calendar === calendar);
-  const year = lastSame ? lastSame.year + 1 : (calendar === 'hijri' ? hijriYearOf(today()) : new Date().getFullYear());
-  return { calendar, year };
+  const calendar = yearDocsByStart().at(-1)?.calendar ?? settings().defaultCalendar ?? 'gregorian';
+  const year = nextYearIn(calendar);
+  return { calendar, year, label: label(calendar, year) };
 }
 
 function openNewYear() {
-  const ys = years(), { calendar, year: next } = nextYearSpec();
+  const ys = years(), { calendar, year: next, label: nextLabel } = nextYearSpec();
   const prevBase = ys.length ? docs[`year:${ys.at(-1)}`].data.baseCurrency : settings().defaultBaseCurrency;
   const startDefault = calendar === 'hijri' ? muharramFirstIso(next) : `${next}-01-01`;
-  const lastSame = [...yearDocsByStart()].reverse().find(d => d.calendar === calendar);
+  const [lo, hi] = YEAR_RANGE[calendar];
   showModal({
     title: 'Start a new Zakat year',
     body: `<form id="newYearForm" novalidate>
       ${formError}
       <div class="form-stack">
         <div class="row2">${select('calendar', 'Year follows', [['gregorian', 'Gregorian year (Jan–Dec)'], ['hijri', 'Hijri year (from 1 Muharram)']], calendar)}
-          ${input('year', calendar === 'hijri' ? 'Hijri year' : 'Year', next, `type="number" min="${calendar === 'hijri' ? 1300 : 1900}" max="${calendar === 'hijri' ? 1650 : 2200}" required`)}</div>
+          ${input('year', calendar === 'hijri' ? 'Hijri year' : 'Year', next, `type="number" min="${lo}" max="${hi}" required`)}</div>
         <div class="row2">${input('startDate', 'Year starts', startDefault, 'type="date" required')}
           ${select('baseCurrency', 'Currency to report in', currencyOpts(prevBase), prevBase)}</div>
         ${ys.length ? `<label class="check"><input type="checkbox" name="copy" checked> Copy family members and their accounts from ${yearLabelOf(ys.at(-1))}, with balances left blank</label>` : ''}
@@ -627,18 +633,16 @@ function openNewYear() {
           ? '1 Muharram is prefilled — shift it a day or two if your local moon sighting differs. The Nisab choice carries over from last year; cash, debts and payments start empty.'
           : 'The Nisab choice carries over from last year. Cash, debts and payments start empty.')}</div>
       <div class="pane-actions"><button type="button" class="btn" data-action="closeModal">Cancel</button>
-        <button class="btn primary" type="submit">Start ${calendar === 'hijri' ? next + ' AH' : next}</button></div>
+        <button class="btn primary" type="submit">Start ${nextLabel}</button></div>
     </form>`,
   });
   // Switching the calendar re-prefills year number and start date.
   const form = $('#newYearForm');
   form.elements.calendar.addEventListener('change', () => {
-    const cal = form.elements.calendar.value;
-    const lastSame = [...yearDocsByStart()].reverse().find(d => d.calendar === cal);
-    const year = lastSame ? lastSame.year + 1 : (cal === 'hijri' ? hijriYearOf(today()) : new Date().getFullYear());
+    const cal = form.elements.calendar.value, year = nextYearIn(cal), [lo, hi] = YEAR_RANGE[cal];
     form.elements.year.value = year;
-    form.elements.year.min = cal === 'hijri' ? 1300 : 1900;
-    form.elements.year.max = cal === 'hijri' ? 1650 : 2200;
+    form.elements.year.min = lo;
+    form.elements.year.max = hi;
     form.elements.startDate.value = cal === 'hijri' ? muharramFirstIso(year) : `${year}-01-01`;
   });
 }
@@ -647,7 +651,7 @@ async function createYear(form) {
   const f = Object.fromEntries(new FormData(form));
   const calendar = f.calendar === 'hijri' ? 'hijri' : 'gregorian';
   const year = Number(f.year);
-  const [lo, hi] = calendar === 'hijri' ? [1300, 1650] : [1900, 2200];
+  const [lo, hi] = YEAR_RANGE[calendar];
   if (!Number.isInteger(year) || year < lo || year > hi) throw fieldError(`Enter a ${calendar === 'hijri' ? 'Hijri' : 'Gregorian'} year between ${lo} and ${hi}.`, 'year');
   if (docs[`year:${year}`]) throw fieldError(`${year} already exists.`, 'year');
   let startDate, endDate;
@@ -680,7 +684,7 @@ async function createYear(form) {
   if (!(await put(`year:${year}`, y))) throw new Error(`${year} was just created in another tab.`);
   closeModal();
   ui.year = year; ui.stub = null; go('year');
-  toast(`${calendar === 'hijri' ? year + ' AH' : year} started. Set its Nisab and enter balances to see what’s due.`);
+  toast(`${label(calendar, year)} started. Set its Nisab and enter balances to see what’s due.`);
 }
 
 // ---------- settings ----------
@@ -1003,6 +1007,7 @@ function familyView(y, s) {
 
 // ---------- Past years ----------
 function pastView(y, s, sums) {
+  const next = nextYearSpec();
   const rows = [...years()].reverse().map(v => {
     const d = docs[`year:${v}`].data, x = sums.get(v), B = d.baseCurrency, next = nextYearOf(v);
     const end = x.status === 'settled' ? '<span class="tag ok">All given</span>'
@@ -1016,7 +1021,7 @@ function pastView(y, s, sums) {
       <td class="num">${plural(d.payments.length, 'payment')}</td><td class="end">${end}</td></tr>`;
   }).join('');
   return `<div class="page-head"><div><h1>Past years</h1><p class="muted">What was due, given and carried each year. Anything not given carries into the next year.</p></div>
-      <div class="page-actions"><button class="btn primary" data-action="newYear">${ICONS.plus}Start ${(() => { const s = nextYearSpec(); return s.calendar === 'hijri' ? s.year + ' AH' : s.year; })()}</button></div></div>
+      <div class="page-actions"><button class="btn primary" data-action="newYear">${ICONS.plus}Start ${next.label}</button></div></div>
     <div class="panel"><table class="table past"><thead><tr><th scope="col">Year</th><th scope="col">Nisab</th><th scope="col" class="num">Due that year</th><th scope="col" class="num">Carried in</th><th scope="col" class="num">Given</th><th scope="col" class="num">Payments</th><th scope="col">End of year</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
 }
