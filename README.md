@@ -6,7 +6,7 @@ Built to replace a family spreadsheet. General Zakat calculators work out one pe
 
 ## How it works
 
-- **Per-member assessment.** Each family member's zakatable wealth (banks, cash, investments, gold) minus their share of the family's debts. 2.5% on net zakatable wealth.
+- **Per-member assessment.** Each family member's zakatable wealth (banks, cash, investments, gold, silver) minus their share of the family's debts. 2.5% on net zakatable wealth.
 - **Nisab is checked per person.** A member below Nisab owes nothing, and their wealth or debts never offset another member's. Gold (87.48 g or 85 g) or silver (612.36 g or 595 g) standard, valued at the market price on a date you choose.
 - **One shared payment pool.** All members' Zakat adds into one family amount payable. Payments draw it down; any unpaid balance carries into the next year.
 - **Gregorian or Hijri years.** Track years Jan–Dec, or follow the Hijri calendar: a new Hijri year prefills 1 Muharram (tabular Islamic calendar, ~354-day years) and you can shift the start date a day or two for local moon sighting. Years chain carry-over by their actual windows, and each year shows as `1448 AH` with its Gregorian dates.

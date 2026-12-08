@@ -1,4 +1,4 @@
-import { allSummaries, staleEntries, contribution, goldPricePerGram,
+import { allSummaries, staleEntries, contribution, goldPricePerGram, silverPricePerGram,
   NISAB_GRAMS, ASSET_KINDS, MONEY_KINDS } from './calc.js';
 import { fetchFx, fetchMetalPerGram } from './rates.js';
 import { muharramFirstIso, hijriYearOf, addDaysIso, daysBetween } from './hijri.js';
@@ -49,7 +49,10 @@ async function fetchDocs() {
   if (!r.ok) throw new Error('The server did not return your data.');
   const list = await r.json();
   for (const k in docs) delete docs[k];
-  for (const d of list) docs[d.key] = { data: d.data, rev: d.rev };
+  for (const d of list) {
+    if (d.key.startsWith('year:')) d.data.silver ??= [];   // years created before silver existed
+    docs[d.key] = { data: d.data, rev: d.rev };
+  }
   docs.settings ??= { data: { defaultBaseCurrency: 'GBP', defaultCalendar: 'gregorian', currencies: ['GBP', 'INR'] }, rev: 0 };
 }
 
@@ -182,6 +185,29 @@ function moneyFields(e, { amount = true } = {}) {
     ${fxBlock(null, e)}`;
 }
 
+// Metals: purity is karat (of 24) for gold, millesimal fineness (of 1000) for silver.
+const METAL = {
+  gold: { api: 'xau', key: 'karat', max: 24, name: 'Karat', priceLabel: 'Gold price',
+    options: [[24, '24K'], [22, '22K'], [18, '18K']] },
+  silver: { api: 'xag', key: 'fineness', max: 1000, name: 'Fineness', priceLabel: 'Silver price',
+    options: [[999, '999 fine'], [925, '925 sterling'], [800, '800 coin']] },
+};
+const isMetal = kind => kind in METAL;
+const cap = s => s[0].toUpperCase() + s.slice(1);
+// Shared entry form for both metals.
+const metalFields = (kind, e) => {
+  const m = METAL[kind], custom = !m.options.some(([v]) => Number(e[m.key]) === v);
+  return `<div class="row2">${input('grams', 'Weight (grams)', e.grams, 'type="number" min="0" step="any" inputmode="decimal" required')}
+      ${select(m.key, 'Purity', [...m.options, ['custom', 'Other']], custom ? 'custom' : e[m.key], 'data-clears-price')}</div>
+    <label class="field" data-custom-purity><span>${m.name}</span><input name="custom${cap(m.key)}" type="number" min="1" max="${m.max}" step="any" value="${custom ? esc(e[m.key]) : ''}" data-clears-price></label>
+    <div class="row2">${select('currency', 'Price currency', currencyOpts(e.currency), e.currency, 'data-clears-fx')}
+      ${input('date', 'Valued on', e.date, 'type="date" data-clears-fx required')}</div>
+    <div class="row2">${select('rateMode', m.priceLabel, [['market', 'Market price that day'], ['manual', 'I’ll enter the price']], e.rateMode, 'data-clears-price')}
+      <label class="field"><span>Price per gram</span><input name="pricePerGram" type="number" min="0" step="any" value="${esc(e.pricePerGram ?? '')}" placeholder="Auto"></label></div>
+    ${fxBlock(null, e)}
+    ${input('notes', 'Description', e.notes, 'placeholder="Coins, jewellery…"')}`;
+};
+
 const KIND = {
   banks: { label: 'Bank account', plural: 'Bank accounts', add: 'Add bank account', text: ['name', 'notes'],
     fields: e => input('name', 'Bank / account name', e.name, 'required') + moneyFields(e) + input('notes', 'Account type or notes', e.notes) },
@@ -192,19 +218,8 @@ const KIND = {
       ${moneyFields(e)}
       ${input('zakatablePct', 'Share that counts for Zakat (%)', e.zakatablePct ?? 100, 'type="number" min="0" max="100" step="any" required')}
       ${hint('100% counts the full value. Lower it only if your family counts part of this investment.')}` },
-  gold: { label: 'Gold', plural: 'Gold', add: 'Add gold', text: ['notes'],
-    fields: e => {
-      const custom = ![24, 22, 18].includes(Number(e.karat));
-      return `<div class="row2">${input('grams', 'Weight (grams)', e.grams, 'type="number" min="0" step="any" inputmode="decimal" required')}
-          ${select('karat', 'Purity', [[24, '24K'], [22, '22K'], [18, '18K'], ['custom', 'Other']], custom ? 'custom' : e.karat, 'data-clears-gold')}</div>
-        <label class="field" data-custom-karat><span>Karat</span><input name="customKarat" type="number" min="1" max="24" step="any" value="${custom ? esc(e.karat) : ''}" data-clears-gold></label>
-        <div class="row2">${select('currency', 'Price currency', currencyOpts(e.currency), e.currency, 'data-clears-fx')}
-          ${input('date', 'Valued on', e.date, 'type="date" data-clears-fx required')}</div>
-        <div class="row2">${select('rateMode', 'Gold price', [['market', 'Market price that day'], ['manual', 'I’ll enter the price']], e.rateMode, 'data-clears-gold')}
-          <label class="field"><span>Price per gram</span><input name="pricePerGram" type="number" min="0" step="any" value="${esc(e.pricePerGram ?? '')}" placeholder="Auto"></label></div>
-        ${fxBlock(null, e)}
-        ${input('notes', 'Description', e.notes, 'placeholder="Coins, jewellery…"')}`;
-    } },
+  gold: { label: 'Gold', plural: 'Gold', add: 'Add gold', text: ['notes'], fields: e => metalFields('gold', e) },
+  silver: { label: 'Silver', plural: 'Silver', add: 'Add silver', text: ['notes'], fields: e => metalFields('silver', e) },
   deductions: { label: 'Debt', plural: 'Debts', add: 'Add debt', text: ['description', 'category'],
     fields: (e, y) => `${input('description', 'What is owed', e.description, 'required')}
       ${select('category', 'Type', [['loan', 'Loan'], ['card', 'Credit card balance not yet billed']], e.category)}
@@ -220,6 +235,7 @@ function describe(y, kind, e) {
     case 'cash': return e.notes || 'Cash';
     case 'investments': return `${e.name}${e.type ? ` (${e.type})` : ''}${Number(e.zakatablePct) !== 100 ? ` · ${e.zakatablePct}% counts` : ''}`;
     case 'gold': return `${e.grams} g, ${e.karat}K${e.notes ? ` · ${e.notes}` : ''}`;
+    case 'silver': return `${e.grams} g, ${e.fineness} fine${e.notes ? ` · ${e.notes}` : ''}`;
     case 'deductions': return e.description;
   }
 }
@@ -303,8 +319,8 @@ function syncForm(f) {
     const q = box.querySelector('[data-fx-q]');
     if (q) q.textContent = `1 ${cur} is worth how many ${base}?`;
   });
-  const ck = f.querySelector('[data-custom-karat]');
-  if (ck) ck.hidden = f.karat.value !== 'custom';
+  const cp = f.querySelector('[data-custom-purity]');
+  if (cp) cp.hidden = f[METAL[f.dataset.kind].key].value !== 'custom';
   if (f.id === 'stubForm') stubPreview(f);
 }
 
@@ -340,11 +356,13 @@ function openEntry(kind, id, memberId) {
   });
 }
 
-async function goldPrice(f, cur, date, karat) {
+const purityOf = (f, m) => (f[m.key] === 'custom' ? num(f['custom' + cap(m.key)], m.name, { field: 'custom' + cap(m.key) }) : Number(f[m.key]));
+async function metalPrice(f, kind, cur, date, purity) {
   if (f.rateMode === 'manual' || f.pricePerGram !== '') return num(f.pricePerGram, 'Price per gram', { field: 'pricePerGram' });
-  return goldPricePerGram(await fetchMetalPerGram('xau', cur, date), karat);
+  const m = METAL[kind];
+  const spot = await fetchMetalPerGram(m.api, cur, date);
+  return kind === 'gold' ? goldPricePerGram(spot, purity) : silverPricePerGram(spot, purity);
 }
-const karatOf = f => (f.karat === 'custom' ? num(f.customKarat, 'Karat', { field: 'customKarat' }) : Number(f.karat));
 const need = (v, label, field) => { if (!String(v ?? '').trim()) throw fieldError(`${label} is needed.`, field); };
 
 async function submitEntry(form) {
@@ -360,12 +378,13 @@ async function submitEntry(form) {
     need(f.date, 'A date', 'date');
     if (ASSET_KINDS.includes(kind)) e.memberId = f.memberId;
     Object.assign(e, { currency: f.currency, date: f.date, fxMode: f.fxMode });
-    if (kind === 'gold') {
+    if (isMetal(kind)) {
+      const m = METAL[kind];
       e.grams = num(f.grams, 'Weight', { field: 'grams' });
-      e.karat = karatOf(f);
-      if (!(e.karat > 0 && e.karat <= 24)) throw fieldError('Karat must be between 1 and 24.', 'customKarat');
+      e[m.key] = purityOf(f, m);
+      if (!(e[m.key] > 0 && e[m.key] <= m.max)) throw fieldError(`${m.name} must be between 1 and ${m.max}.`, 'custom' + cap(m.key));
       e.rateMode = f.rateMode;
-      e.pricePerGram = await goldPrice(f, e.currency, e.date, e.karat);
+      e.pricePerGram = await metalPrice(f, kind, e.currency, e.date, e[m.key]);
       e.amount = e.grams * e.pricePerGram;
     } else e.amount = num(f.amount, 'Amount', { field: 'amount' });
     if (kind === 'investments') {
@@ -390,8 +409,9 @@ async function fetchRatesIntoForm(_, btn) {
   const form = $('#entryForm'), y = Y(), f = Object.fromEntries(new FormData(form));
   if (btn) btn.textContent = 'Fetching…';
   try {
-    if (form.pricePerGram && f.rateMode === 'market') {
-      form.pricePerGram.value = +goldPricePerGram(await fetchMetalPerGram('xau', f.currency, f.date), karatOf(f)).toFixed(4);
+    if (form.pricePerGram && f.rateMode === 'market' && isMetal(form.dataset.kind)) {
+      const kind = form.dataset.kind, m = METAL[kind];
+      form.pricePerGram.value = +(await metalPrice(f, kind, f.currency, f.date, purityOf(f, m))).toFixed(4);
     }
     if (f.currency !== y.baseCurrency) form.fxRate.value = await fetchFx(f.currency, y.baseCurrency, f.date);
     toast('Market rates filled in.');
@@ -438,13 +458,13 @@ function openBulk() {
       <table class="table bulk"><thead><tr><th scope="col">Person</th><th scope="col">Account</th><th scope="col">Amount</th><th scope="col">Date (if different)</th></tr></thead><tbody>
       ${rows.map(({ m, kind, e }) => `<tr${entered(e) ? '' : ' class="todo"'}>
         <td>${esc(m.name)}</td>
-        <td>${esc(KIND[kind].label)}: ${esc(describe(y, kind, e))}${kind === 'gold' ? `<small class="muted">Price: ${e.rateMode === 'manual' ? 'your price' : 'market price that day'}</small>` : ''}</td>
-        <td><label class="inline-money"><span class="sr-only">${kind === 'gold' ? 'Grams' : 'Amount'} for ${esc(describe(y, kind, e))}</span>
-          <input name="amt:${kind}:${e.id}" type="number" step="any" min="0" inputmode="decimal" value="${!entered(e) ? '' : kind === 'gold' ? esc(e.grams ?? '') : esc(e.amount)}" ${kind === 'gold' && !entered(e) && e.grams ? `placeholder="${esc(e.grams)} last year"` : ''}>
-          <span class="unit">${kind === 'gold' ? 'g' : esc(e.currency)}</span></label></td>
+        <td>${esc(KIND[kind].label)}: ${esc(describe(y, kind, e))}${isMetal(kind) ? `<small class="muted">Price: ${e.rateMode === 'manual' ? 'your price' : 'market price that day'}</small>` : ''}</td>
+        <td><label class="inline-money"><span class="sr-only">${isMetal(kind) ? 'Grams' : 'Amount'} for ${esc(describe(y, kind, e))}</span>
+          <input name="amt:${kind}:${e.id}" type="number" step="any" min="0" inputmode="decimal" value="${!entered(e) ? '' : isMetal(kind) ? esc(e.grams ?? '') : esc(e.amount)}" ${isMetal(kind) && !entered(e) && e.grams ? `placeholder="${esc(e.grams)} last year"` : ''}>
+          <span class="unit">${isMetal(kind) ? 'g' : esc(e.currency)}</span></label></td>
         <td><input name="date:${kind}:${e.id}" type="date" value="${esc(e.date)}" aria-label="Date for ${esc(describe(y, kind, e))}"></td></tr>`).join('')}
       </tbody></table>
-      <p class="hint">Market exchange rates and gold prices are fetched for each date when you save.</p>
+      <p class="hint">Market exchange rates and metal prices are fetched for each date when you save.</p>
       <div class="pane-actions"><button type="button" class="btn" data-action="closeDrawer">Cancel</button>
         <button class="btn primary" type="submit">Save balances</button></div>
     </form>` : `<p>No accounts yet. Add accounts for each person on <b>Family &amp; wealth</b>.</p>`,
@@ -463,14 +483,14 @@ async function submitBulk(form) {
       const field = `amt:${kind}:${e.id}`;
       const date = f[`date:${kind}:${e.id}`] || f.defaultDate;
       const v = num(raw, `${KIND[kind].label} “${describe(y, kind, e)}”`, { field });
-      const same = entered(e) && e.date === date && (kind === 'gold' ? Number(e.grams) === v : Number(e.amount) === v) && e.fxBase === y.baseCurrency;
+      const same = entered(e) && e.date === date && (isMetal(kind) ? Number(e.grams) === v : Number(e.amount) === v) && e.fxBase === y.baseCurrency;
       if (same) continue;
       e.date = date;
-      if (kind === 'gold') {
+      if (isMetal(kind)) {
         e.grams = v;
         if (e.rateMode !== 'manual' || !e.pricePerGram) {
-          if (e.rateMode === 'manual') throw fieldError(`Gold “${describe(y, kind, e)}” uses your own price, but none is set. Edit it on Family & wealth.`, field);
-          e.pricePerGram = goldPricePerGram(await fetchMetalPerGram('xau', e.currency, date), e.karat);
+          if (e.rateMode === 'manual') throw fieldError(`${KIND[kind].label} “${describe(y, kind, e)}” uses your own price, but none is set. Edit it on Family & wealth.`, field);
+          e.pricePerGram = await metalPrice({ rateMode: 'market' }, kind, e.currency, date, e[METAL[kind].key]);
         }
         e.amount = e.grams * e.pricePerGram;
       } else e.amount = v;
@@ -679,6 +699,7 @@ async function createYear(form) {
     cash: [],
     investments: copy ? prev.investments.map(i => ({ ...shell(i), name: i.name, type: i.type, zakatablePct: i.zakatablePct })) : [],
     gold: copy ? prev.gold.map(g => ({ ...shell(g), grams: g.grams, karat: g.karat, rateMode: g.rateMode, notes: g.notes, pricePerGram: null })) : [],
+    silver: copy ? prev.silver?.map(g => ({ ...shell(g), grams: g.grams, fineness: g.fineness, rateMode: g.rateMode, notes: g.notes, pricePerGram: null })) ?? [] : [],
     deductions: [], payments: [],
   };
   if (!(await put(`year:${year}`, y))) throw new Error(`${year} was just created in another tab.`);
@@ -1105,7 +1126,7 @@ const onboarding = () => `<main class="onboarding" id="main" tabindex="-1">
         <p>Choose the year, the currency to report in, and the Nisab standard — gold or silver, valued at market price on a date you pick.</p></li>
       <li><span class="ob-num" aria-hidden="true">2</span>
         <h3>Record each person’s wealth</h3>
-        <p>Bank accounts, cash, investments and gold, in any currency, minus debts. Every person is checked against Nisab on their own — one person’s shortfall never cancels another’s dues.</p></li>
+        <p>Bank accounts, cash, investments, gold and silver, in any currency, minus debts. Every person is checked against Nisab on their own — one person’s shortfall never cancels another’s dues.</p></li>
       <li><span class="ob-num" aria-hidden="true">3</span>
         <h3>Give from one pool</h3>
         <p>What everyone owes adds into one family amount. Log each payment as you make it and watch what’s left fall; anything unpaid carries into next year.</p></li>
@@ -1116,7 +1137,7 @@ const onboarding = () => `<main class="onboarding" id="main" tabindex="-1">
     <h2 id="obFactsTitle">What you can rely on</h2>
     <ul>
       <li><h3>Every figure is traceable</h3><p>Any amount owed can be traced back to the entries, rates and Nisab behind it.</p></li>
-      <li><h3>Any currency</h3><p>Market exchange and gold rates are fetched for the entry’s date and saved with it, so history never shifts.</p></li>
+      <li><h3>Any currency</h3><p>Market exchange, gold and silver rates are fetched for the entry’s date and saved with it, so history never shifts.</p></li>
       <li><h3>Year after year</h3><p>Members and accounts carry over; unpaid Zakat carries forward. Past years stay readable, exportable to CSV and printable.</p></li>
       <li><h3>Private by construction</h3><p>Everything stays on this computer — no accounts, no cloud, no sync. The only outbound traffic is anonymous rate lookups.</p></li>
     </ul>
@@ -1165,8 +1186,8 @@ function exportCsv() {
     ['Nisab', `${y.nisab.standard} ${y.nisab.grams}g`, y.nisab.threshold, y.nisab.date, y.nisab.mode],
     ['Due this year', s.currentDue], ['Carried in', s.carryIn], ['To give', s.payable],
     ['Given', s.paid], ['Balance', s.remaining, status], [],
-    ['Member', 'Relationship', 'Bank', 'Cash', 'Investments (counted)', 'Gold', 'Debts', 'Net wealth', 'Nisab', 'Zakat'],
-    ...s.rows.map(r => [r.member.name, r.member.relationship, r.banks, r.cash, r.investments, r.gold, r.deductions, r.net, r.eligible ? 'Above' : 'Below', r.due]),
+    ['Member', 'Relationship', 'Bank', 'Cash', 'Investments (counted)', 'Gold', 'Silver', 'Debts', 'Net wealth', 'Nisab', 'Zakat'],
+    ...s.rows.map(r => [r.member.name, r.member.relationship, r.banks, r.cash, r.investments, r.gold, r.silver, r.deductions, r.net, r.eligible ? 'Above' : 'Below', r.due]),
     [],
     ['Member', 'Category', 'Description', 'Date', 'Currency', 'Amount', 'Exchange rate', `In ${B}`, 'Counted'],
     ...y.members.flatMap(m => itemsFor(y, m.id).map(({ kind, e, desc, value }) =>
@@ -1318,7 +1339,7 @@ document.addEventListener('change', ev => {
   if (t.id === 'payFrom' || t.id === 'payTo') { ui[t.id === 'payFrom' ? 'from' : 'to'] = t.value; updateStubs(); return; }
   if (!f) return;
   if (t.hasAttribute('data-clears-fx') && f.fxMode?.value === 'market') f.fxRate.value = '';
-  if ((t.hasAttribute('data-clears-gold') || /^(currency|date)$/.test(t.name)) && f.rateMode?.value === 'market') f.pricePerGram.value = '';
+  if ((t.hasAttribute('data-clears-price') || /^(currency|date)$/.test(t.name)) && f.rateMode?.value === 'market') f.pricePerGram.value = '';
   if (t.name === 'nisabStandard') {
     f.nisabGrams.value = NISAB_GRAMS[t.value][0];
     $('#nisabGrams').innerHTML = opts(NISAB_GRAMS[t.value]);

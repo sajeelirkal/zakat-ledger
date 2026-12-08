@@ -4,7 +4,7 @@
 const ZAKAT_RATE = 0.025;
 export const TROY_OUNCE_GRAMS = 31.1034768;
 export const NISAB_GRAMS = { gold: [87.48, 85], silver: [612.36, 595] };
-export const ASSET_KINDS = ['banks', 'cash', 'investments', 'gold'];
+export const ASSET_KINDS = ['banks', 'cash', 'investments', 'gold', 'silver'];
 export const MONEY_KINDS = [...ASSET_KINDS, 'deductions', 'payments'];
 
 const sum = (xs, f) => (xs || []).reduce((s, x) => s + (Number(f(x)) || 0), 0);
@@ -17,6 +17,7 @@ export function contribution(kind, e) {
 }
 
 export const goldPricePerGram = (spot24kPerGram, karat) => spot24kPerGram * karat / 24;
+export const silverPricePerGram = (spotFinePerGram, fineness) => spotFinePerGram * fineness / 1000;
 
 // Stage A: individual member calculation (active members only).
 export function memberRows(y) {

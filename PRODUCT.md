@@ -38,7 +38,7 @@ Current capabilities:
 - Zakat rate 2.5% on net zakatable wealth (gross assets minus the member's share of deductions, floored at zero).
 - Gregorian or Hijri years: Hijri years prefill 1 Muharram (tabular calendar, no dependency) with an editable start date for moon sighting; payments are checked against the year's window; year labels show "AH" and the Gregorian window.
 - Nisab standard per year: gold (87.48 g or 85 g) or silver (612.36 g or 595 g), valued on a chosen date.
-- Asset kinds: banks, cash, investments (with a zakatable percentage), gold (by karat and weight).
+- Asset kinds: banks, cash, investments (with a zakatable percentage), gold (by karat and weight), silver (by fineness and weight, fully zakatable).
 - Deductions can be split equally across several members.
 - Any entry currency, converted to the year's base currency; the rate is saved with each entry. Rates are market (free fawazahmed0 currency-api, with ECB/Frankfurter and Binance PAXG fallbacks covering earlier dates) or entered manually when a date has no data.
 - Members can be made inactive. History across years, CSV export, print summary.

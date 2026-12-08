@@ -73,3 +73,14 @@ test('years chain by start date, so a Hijri year after a Gregorian year carries 
   const back = allSummaries([g, h]);
   close(back.get(1448).carryIn, 250);
 });
+
+test('silver holdings count fully toward net wealth and due', () => {
+  const rows = memberRows(year(2025, {
+    members: [m('a')],
+    silver: [{ id: 's1', memberId: 'a', baseAmount: 8000, fxBase: 'GBP' }],
+    banks: [money('a', 2000)],
+  }));
+  close(rows[0].silver, 8000);
+  close(rows[0].gross, 10000); close(rows[0].net, 10000); close(rows[0].due, 250);
+  assert.equal(rows[0].eligible, true);
+});
