@@ -727,6 +727,7 @@ async function saveYearSettings(form) {
     const changed = baseChanged || f.refreshNisab === 'on' || !n.threshold || n.standard !== f.nisabStandard
       || n.grams !== Number(f.nisabGrams) || n.date !== f.nisabDate || n.mode !== f.nisabMode;
     Object.assign(n, { standard: f.nisabStandard, grams: num(f.nisabGrams, 'Nisab weight', { field: 'nisabGrams' }), date: f.nisabDate, mode: f.nisabMode });
+    if (f.excess === 'beyond') y.excess = 'beyond'; else delete y.excess;
     if (n.mode === 'manual') {
       n.threshold = num(f.nisabThreshold, 'Nisab threshold', { field: 'nisabThreshold' });
       n.pricePerGram = n.threshold / n.grams;
@@ -832,7 +833,7 @@ function summary(y, s, h) {
   const sum = `${terms.join(' <span class="op">+</span> ')} <span class="op">−</span> <span class="term"><b>${money(s.paid, B)}</b> given</span>`;
   let figure, note = '';
   if (s.status === 'unknown') { figure = `<span class="fig">—</span> <span class="fig-l">left to give</span>`; note = 'Needs a conversion rate from last year’s currency.'; }
-  else if (s.status === 'overpaid') { figure = `<span class="fig">${money(-s.remaining, B)}</span> <span class="fig-l">given beyond what was due</span>`; note = `This carries into ${y.year + 1} as credit.`; }
+  else if (s.status === 'overpaid') { figure = `<span class="fig">${money(-s.remaining, B)}</span> <span class="fig-l">given beyond what was due</span>`; note = y.excess === 'beyond' ? 'Counted as given beyond Zakat — next year starts fresh.' : `This carries into ${nextYearOf(y.year) ? yearLabelOf(nextYearOf(y.year)) : 'next year'} as credit.`; }
   else figure = `<span class="fig">${money(Math.max(0, s.remaining), B)}</span> <span class="fig-l">left to give</span>`;
   const nisabTxt = h.nisabSet ? `${n.standard === 'gold' ? 'Gold' : 'Silver'} Nisab ${n.grams} g = ${money(n.threshold, B)}${n.date ? ` (valued ${fdate(n.date)})` : ''}` : 'Nisab not set';
   return `<section class="summary" aria-labelledby="leftTitle">
@@ -1033,7 +1034,7 @@ function pastView(y, s, sums) {
     const d = docs[`year:${v}`].data, x = sums.get(v), B = d.baseCurrency, next = nextYearOf(v);
     const end = x.status === 'settled' ? '<span class="tag ok">All given</span>'
       : x.status === 'unknown' ? '<span class="tag pencil">Needs conversion rate</span>'
-      : x.status === 'overpaid' ? `${money(-x.remaining, B)} credit ${next ? `carried to ${yearLabelOf(next)}` : 'to carry forward'}`
+      : x.status === 'overpaid' ? (d.excess === 'beyond' ? `${money(-x.remaining, B)} given beyond Zakat` : `${money(-x.remaining, B)} credit ${next ? `carried to ${yearLabelOf(next)}` : 'to carry forward'}`)
       : next ? `${money(x.remaining, B)} carried to ${yearLabelOf(next)}` : `${money(x.remaining, B)} left to give`;
     return `<tr${v === ui.year ? ' class="current"' : ''}>
       <th scope="row"><button class="link strong" data-action="goYear" data-year="${v}">${yearLabelOf(v)}</button></th>
@@ -1053,7 +1054,8 @@ function settingsView(y) {
   const prevBase = prevYear && docs[`year:${prevYear}`].data.baseCurrency;
   const oc = y.openingCarryOver ?? { currency: B, date: yearStart(y), fxMode: 'market' };
   const cin = y.carryInFx?.from === prevBase && y.carryInFx?.to === B ? y.carryInFx : { fxMode: 'market' };
-  const s = settings();
+  const s = settings(), sum = summaries().get(y.year);
+  const next = nextYearOf(y.year);
   return `<div class="page-head"><div><h1>Settings</h1><p class="muted">Nisab, currencies and your data.</p></div></div>
   <form id="yearSettingsForm" class="panel form-panel" novalidate>
     <h2>${yearLabelOf(y.year)}: Nisab and currency</h2>
@@ -1072,6 +1074,8 @@ function settingsView(y) {
     </div>
     ${n.threshold ? `<p class="readout">Threshold <b>${money(n.threshold, B)}</b>${n.pricePerGram ? ` · ${money(n.pricePerGram, B)} per gram` : ''}</p>` : '<p class="readout warn-text">No threshold yet. Save with a date to fetch the price.</p>'}
     ${n.mode === 'market' && n.threshold ? '<label class="check"><input type="checkbox" name="refreshNisab"> Fetch the market price again when saving</label>' : ''}
+    ${sum.status === 'overpaid' ? `<h3>You gave ${money(-sum.remaining, B)} more than due</h3>
+      ${select('excess', 'The extra counts as', [['credit', `Credit carried into ${next ? yearLabelOf(next) : 'next year'}`], ['beyond', 'Given beyond Zakat — next year starts fresh']], y.excess ?? 'credit')}` : ''}
     ${!prevYear
       ? `<h3>Carried in from before you started tracking</h3>${hint('Anything still owed from earlier years. Use a negative amount for credit (given in advance).')}
         <div class="grid3">
@@ -1180,7 +1184,7 @@ function itemsFor(y, memberId) {
 
 function exportCsv() {
   const y = Y(), s = summaries().get(y.year), B = y.baseCurrency;
-  const status = s.status === 'settled' ? 'All given' : s.status === 'overpaid' ? 'Credit' : s.status === 'unknown' ? 'Needs conversion rate' : 'Left to give';
+  const status = s.status === 'settled' ? 'All given' : s.status === 'overpaid' ? (y.excess === 'beyond' ? 'Beyond Zakat' : 'Credit') : s.status === 'unknown' ? 'Needs conversion rate' : 'Left to give';
   const rows = [
     ['Zakat year', y.year], ['Currency', B],
     ['Nisab', `${y.nisab.standard} ${y.nisab.grams}g`, y.nisab.threshold, y.nisab.date, y.nisab.mode],

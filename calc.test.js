@@ -84,3 +84,15 @@ test('silver holdings count fully toward net wealth and due', () => {
   close(rows[0].gross, 10000); close(rows[0].net, 10000); close(rows[0].due, 250);
   assert.equal(rows[0].eligible, true);
 });
+
+test('excess given: closing year chooses credit (default) or beyond-Zakat', () => {
+  const over = year(2025, { banks: [money('a', 10000)], payments: [{ baseAmount: 400 }] }); // 250 due, 400 given → −150
+  const y26 = year(2026, { banks: [money('a', 10000)], payments: [{ baseAmount: 100 }] });
+  close(allSummaries([over, y26]).get(2026).carryIn, -150);            // default: credit carries
+  over.excess = 'beyond';
+  close(allSummaries([over, y26]).get(2026).carryIn, 0);               // start fresh
+  close(allSummaries([over, y26]).get(2026).payable, 250);             // owes only its own dues
+  // currency change with a floored zero closing: 0, not NaN
+  const inr = year(2026, { baseCurrency: 'INR', nisab: { threshold: 1e9 } });
+  close(allSummaries([over, inr]).get(2026).carryIn, 0);
+});

@@ -58,11 +58,16 @@ export function allSummaries(yearDocs) {
   for (const y of [...yearDocs].sort((a, b) => sortKey(a).localeCompare(sortKey(b)) || a.year - b.year)) {
     let carryIn;
     if (!prev) carryIn = Number(y.openingCarryOver?.baseAmount) || 0;
-    else if (prev.doc.baseCurrency === y.baseCurrency) carryIn = prev.sum.remaining;
     else {
-      const fx = y.carryInFx;
-      const ok = fx && fx.from === prev.doc.baseCurrency && fx.to === y.baseCurrency && fx.fxRate > 0;
-      carryIn = ok ? prev.sum.remaining * fx.fxRate : NaN;
+      // The closing year decides what leaves it: credit (default) or given beyond Zakat (start fresh).
+      const closing = prev.doc.excess === 'beyond' ? Math.max(0, prev.sum.remaining) : prev.sum.remaining;
+      if (prev.doc.baseCurrency === y.baseCurrency) carryIn = closing;
+      else if (closing === 0) carryIn = 0;
+      else {
+        const fx = y.carryInFx;
+        const ok = fx && fx.from === prev.doc.baseCurrency && fx.to === y.baseCurrency && fx.fxRate > 0;
+        carryIn = ok ? closing * fx.fxRate : NaN;
+      }
     }
     const s = yearSummary(y, carryIn);
     out.set(y.year, s);

@@ -30,7 +30,7 @@ A private, local ledger built around how this family actually handles Zakat: eac
 
 Fixed rules (confirmed by the owner; never change these):
 - **Nisab is checked per person.** A member below Nisab owes nothing, and their wealth or debts never offset another member's.
-- **One shared payment pool.** All members' Zakat adds into one family amount payable; payments draw it down; any unpaid balance carries into the next year.
+- **One shared payment pool.** All members' Zakat adds into one family amount payable; payments draw it down; any unpaid balance carries into the next year. A year that ends overpaid chooses (in Settings, default credit) whether the extra carries into the next year as credit or counts as given beyond Zakat, starting the next year fresh.
 - **Years follow a calendar the owner chooses: Gregorian (Jan–Dec) or Hijri.** Each year records its own window (`startDate`/`endDate`). Hijri years default to 1 Muharram, computed with the tabular Islamic calendar, and the start date is editable at creation because local moon sighting can differ by a day or two. Years order and chain carry-over by their start dates, never by their year numbers (a Hijri year runs ~354 days and drifts ~11 days earlier each Gregorian year). The owner's preference for new years is a setting; each year can differ.
 - **Local data only.** Everything lives in `zakat.db` (SQLite) on this computer. No cloud, no accounts, no sync.
 
