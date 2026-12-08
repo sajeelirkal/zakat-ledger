@@ -620,7 +620,7 @@ function openNewYear() {
       <div class="form-stack">
         <div class="row2">${select('calendar', 'Year follows', [['gregorian', 'Gregorian year (Jan–Dec)'], ['hijri', 'Hijri year (from 1 Muharram)']], calendar)}
           ${input('year', calendar === 'hijri' ? 'Hijri year' : 'Year', next, `type="number" min="${calendar === 'hijri' ? 1300 : 1900}" max="${calendar === 'hijri' ? 1650 : 2200}" required`)}</div>
-        <div class="row2">${input('startDate', 'Year starts', startDefault, `type="date" required ${lastSame ? '' : 'data-greg-auto'}`)}
+        <div class="row2">${input('startDate', 'Year starts', startDefault, 'type="date" required')}
           ${select('baseCurrency', 'Currency to report in', currencyOpts(prevBase), prevBase)}</div>
         ${ys.length ? `<label class="check"><input type="checkbox" name="copy" checked> Copy family members and their accounts from ${yearLabelOf(ys.at(-1))}, with balances left blank</label>` : ''}
         ${hint(calendar === 'hijri'
