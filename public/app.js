@@ -518,8 +518,7 @@ function fillDatalists() {
 
 function stubForm(y, s, row) {
   const B = y.baseCurrency, p = row?.p;
-  const last = [...y.payments].sort(byDate).at(-1);
-  const e = p ?? { currency: B, date: today(), fxMode: 'market', method: last?.method ?? '' };
+  const e = p ?? { currency: B, date: today(), fxMode: 'market' };   // no method prefill: it filters the datalist and hides the other options
   const before = row ? row.before : s.remaining;
   return `<form id="stubForm" class="stub stub-form" data-id="${p?.id ?? ''}" data-before="${before}" novalidate>
     <h3 class="stub-form-title">${p ? `Edit payment No. ${serial(y, row.seq)}` : `Record payment · ${yearLabelOf(y.year)} pool`}</h3>
