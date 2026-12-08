@@ -628,6 +628,9 @@ function openNewYear() {
           ${input('year', calendar === 'hijri' ? 'Hijri year' : 'Year', next, `type="number" min="${lo}" max="${hi}" required`)}</div>
         <div class="row2">${input('startDate', 'Year starts', startDefault, 'type="date" required')}
           ${select('baseCurrency', 'Currency to report in', currencyOpts(prevBase), prevBase)}</div>
+        ${hint(ys.length
+          ? `Currency prefilled from ${yearLabelOf(ys.at(-1))}, your latest year. Changing it here only affects ${nextLabel}; last year’s balance converts on carry-over.`
+          : `Currency prefilled from Settings · “Default currency for new years” (currently ${esc(settings().defaultBaseCurrency)}).`)}
         ${ys.length ? `<label class="check"><input type="checkbox" name="copy" checked> Copy family members and their accounts from ${yearLabelOf(ys.at(-1))}, with balances left blank</label>` : ''}
         ${hint(calendar === 'hijri'
           ? '1 Muharram is prefilled — shift it a day or two if your local moon sighting differs. The Nisab choice carries over from last year; cash, debts and payments start empty.'
